@@ -43,6 +43,7 @@ main{max-width:860px;margin:0 auto;padding:18px 16px 32px}
 .sync.ok i{background:#6fd796}.sync.err i{background:#ff7a6e}
 .sync button{background:none;border:0;color:#fff;text-decoration:underline;padding:2px 4px}
 .goldline{height:3px;background:var(--gold)}
+.who{position:absolute;inset-inline-end:16px;top:50%;transform:translateY(-50%);background:#ffffff1a;border:1px solid #cfae52aa;color:#fff;border-radius:10px;min-height:42px;padding:4px 14px;font-weight:600;font-size:14px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav{position:fixed;inset:auto 0 0 0;z-index:20;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{border:0;background:none;min-height:62px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:14px;color:var(--mute);border-top:3px solid transparent}
 nav button[aria-current=page]{color:var(--ok);font-weight:700;border-top-color:var(--gold)}
@@ -51,7 +52,7 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;st
 </style>
 <header class="top">
 <svg class="pat" aria-hidden="true"><defs><pattern id="kh" width="72" height="72" patternUnits="userSpaceOnUse"><g fill="none" stroke="#cfae52" stroke-opacity=".55" stroke-width="1.1"><path id="star"/><path id="star2" stroke-opacity=".35"/></g></pattern></defs><rect width="100%" height="100%" fill="url(#kh)"/></svg>
-<div class="in"><b>رصد الطلاب</b><div class="sync" id="sync" role="status"><i></i><span>جارٍ الاتصال</span></div></div>
+<div class="in"><b>رصد الطلاب</b><div class="sync" id="sync" role="status"><i></i><span>جارٍ الاتصال</span></div><button class="who" id="who" data-a="login">دخول المعلم</button></div>
 </header><div class="goldline"></div>
 <nav aria-label="الأقسام">
 <button data-a="tab" data-id="sheet"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4M8.500 15l2.300 2.300 4.700-4.600"/></svg>الحضور</button>
@@ -167,7 +168,9 @@ const risk=p=>p===0?0:p<=8?1:p<=LIMIT?2:3,RN=['ممتاز','جيد','تحذير'
 const norm=s=>String(s).replace(/\s+/g,' ').trim();
 const num=v=>Math.max(0,Math.round(Number(v)||0));
 let pref={};try{pref=JSON.parse(localStorage.getItem('rasd')||'{}')}catch{}
-const S={tab:'sheet',day:today(),fh:pref.fh||'',fl:pref.fl||'',q:'',sh:'',students:[],halaqat:[],days:{},set:{},got:{},write:true,conn:'load'};
+let editor=null;try{editor=JSON.parse(localStorage.getItem('rasd_editor')||'null')}catch{}
+const forget=()=>{editor=null;try{localStorage.removeItem('rasd_editor')}catch{}};
+const S={tab:'sheet',day:today(),fh:pref.fh||'',fl:pref.fl||'',q:'',sh:'',students:[],halaqat:[],days:{},set:{},got:{},write:!!editor,conn:'load'};
 const savePref=()=>{try{localStorage.setItem('rasd',JSON.stringify({fh:S.fh,fl:S.fl}))}catch{}};
 let db=null,dl=null,busyMsg='',errMsg='',lastDay=today();
 
@@ -187,7 +190,7 @@ const hName=id=>(S.halaqat.find(h=>h.id===id)||{}).name||'بلا حلقة';
 const ready=()=>S.got.students&&S.got.halaqat&&S.got.days;
 
 /* ---- writing ---- */
-const deny=()=>{S.write=false;toast('هذا الحساب للعرض فقط. اطلب من صاحب الصفحة صلاحية التعديل.');draw()};
+const deny=()=>{S.write=false;forget();toast('لا تملك صلاحية التعديل. سجّل الدخول بكلمة مرور المعلم.');draw()};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function writeDay(d,patch){await db.doc('days/'+d).update(patch)}
 async function flush(d){
@@ -225,6 +228,7 @@ function sync(){
   const bad=errMsg||S.conn==='off'||S.conn==='slow';
   s.textContent=errMsg||busyMsg||(S.conn==='load'?'جارٍ الاتصال':S.conn==='off'?'التخزين غير متاح':S.conn==='slow'?'الاتصال بطيء، قد لا تكون البيانات محدّثة':S.write?'محفوظ ومشترك':'للعرض فقط');
   e.className='sync'+(bad?' err':!busyMsg&&S.conn==='ok'?' ok':'');
+  $('who').textContent=editor&&S.write?'خروج: '+(editor.name||'معلم'):'دخول المعلم';
   document.body.classList.toggle('ro',!S.write);
 }
 const opts=(el,list,val)=>{const h=list.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join('');if(el._h!==h){el.innerHTML=h;el._h=h}el.value=val;if(el.selectedIndex<0)el.selectedIndex=0};
@@ -342,6 +346,7 @@ const A={
   goto:id=>{if(!isDay(id))return;dlg.close();S.day=id;go('sheet')},
   tog:(id,b)=>{if(!S.write)return;const k=b.dataset.v,x=missed(dayDoc(S.day),id).includes(k);put(S.day,{abs:{[id]:{[k]:x?0:1}}})},
   done:id=>put(S.day,{done:id==='1'}),
+  login:()=>{if(editor&&S.write){forget();S.write=false;toast('خرجت من حساب المعلم');draw()}else open('<form data-f="login"><h2>دخول المعلم</h2><label>كلمة المرور<input class="inp" id="lP" type="password" required autocomplete="current-password"></label>'+foot('دخول')+'</form>')},
   st:id=>dStudent(id),addSt:()=>dAdd(),hq:id=>dHalqa(id),term:()=>dTerm(),close:()=>dlg.close(),
   import:()=>$('file').click(),
   expSt:()=>{const T=totals();save('ملخص الطلاب',[['الاسم','الحلقة','المستوى','نقاط الغياب','أيام الغياب','الحالة'],...S.students.map(s=>[s.name,hName(s.halqa),LEVELS[s.level],T[s.id],days(T[s.id]),RN[risk(T[s.id])]])])},
@@ -355,6 +360,9 @@ const A={
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a]){if(b.type==='submit'&&b.form)e.preventDefault();A[b.dataset.a](b.dataset.id,b)}});
 const names=t=>{const have=new Set(S.students.map(s=>s.name)),o=[];for(const x of t.split(/\r?\n/).map(norm))if(x&&!have.has(x)){have.add(x);o.push(x)}return o};
 const F={
+  login:async()=>{const pw=$('lP').value.trim();if(!pw)return;
+    try{const r=await call({action:'login',editor:pw});editor={pw,name:r.name};try{localStorage.setItem('rasd_editor',JSON.stringify(editor))}catch{}S.write=true;dlg.close();toast('أهلًا '+r.name+'، يمكنك التعديل الآن');draw()}
+    catch(e){toast(e.code==='invalid_argument'?'كلمة المرور غير صحيحة.':'تعذّر الاتصال. أعد المحاولة.')}},
   st:f=>{const name=norm($('eName').value);if(!name)return;dlg.close();act(()=>db.doc('students/'+f.dataset.id).update({name,halqa:$('eH').value,level:+$('eL').value,base:num($('eB').value)}),'حُفظت بيانات الطالب')},
   add:()=>{const L=names($('aN').value),halqa=$('aH').value,level=+$('aL').value;if(!L.length)return toast('لا توجد أسماء جديدة.');dlg.close();addMany(L.map(name=>({name,halqa,level,base:0})),'أُضيف '+st(L.length))},
   hq:f=>{const name=norm($('hN').value);if(!name)return;dlg.close();act(()=>db.doc('halaqat/'+f.dataset.id).update({name}),'حُفظ اسم الحلقة')},
@@ -381,19 +389,19 @@ setInterval(tick,30000);document.addEventListener('visibilitychange',tick);
 
 /* ---- storage: Google Sheets (Shadhan Base) ---- */
 const API={
-  url:'https://script.google.com/macros/s/AKfycbxgPRMdxmOMDdOAslVgsGzHiuQMnUTBvy9fsnmUZR9_6qOg-zPiCBw3vluybWUBVkCk/exec',
+  url:'ضع_رابط_exec_هنا',
   project:'assalam_App',
-  key:'Assalam9947'
+  key:'ضع_المفتاح_هنا'
 };
 const POLL_MS=20000; // كل كم ميلي ثانية تُجلب تعديلات المشرفين الآخرين
 
 async function call(body){
   let r;
   try{
-    const res=await fetch(API.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({project:API.project,key:API.key,...body})});
+    const res=await fetch(API.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({project:API.project,key:API.key,editor:editor?editor.pw:'',...body})});
     r=await res.json();
   }catch(e){const x=new Error('network');x.code='unavailable';throw x}
-  if(!r.ok){const x=new Error(r.error);x.code=r.error==='unauthorized'?'not_granted':r.error;throw x}
+  if(!r.ok){const x=new Error(r.error);x.code=r.error==='unauthorized'?'not_granted':r.error==='forbidden'?'invalid_argument':r.error;throw x}
   return r;
 }
 
@@ -441,6 +449,7 @@ function sheetsDb(){
 async function start(){
   dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}};
   db=sheetsDb();
+  if(editor)call({action:'login'}).then(r=>{editor.name=r.name;draw()}).catch(e=>{if(e.code==='invalid_argument'){forget();S.write=false;draw()}});
   const timer=setTimeout(()=>{if(!ready()){S.conn='slow';draw()}},10000);
   const fail=()=>{clearTimeout(timer);S.conn='off';draw()};
   const on=(name,map)=>db.collection(name).onSnapshot(s=>{map(s.docs);if(!s.metadata.fromCache)S.got[name]=true;if(ready()){clearTimeout(timer);S.conn='ok'}draw()},fail);
